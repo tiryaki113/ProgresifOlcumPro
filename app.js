@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const names=["Üst sol dış referans noktasının merkezi","Üst sağ dış referans noktasının merkezi","Alt sol dış referans noktasının merkezi","Alt sağ dış referans noktasının merkezi","Aparatın üst orta dairesel merkez işareti","Üst orta referans dairesinin kenarı (çapı belirlemek için)","Kişinin SAĞ göz bebeğinin merkezi (fotoğrafın solu)","Kişinin SOL göz bebeğinin merkezi (fotoğrafın sağı)","SAĞ camın alt kenarı, göz bebeğinin tam altı","SOL camın alt kenarı, göz bebeğinin tam altı"];
-const canvas=$("view"),ctx=canvas.getContext("2d");let img=null,pts=[],zoom=1,pan={x:0,y:0},drag=-1,pointerStart=null,lastPinch=null,fitScale=1,viewW=0,viewH=0;
+const canvas=$("view"),ctx=canvas.getContext("2d");let img=null,pts=[],zoom=1,pan={x:0,y:0},drag=-1,selectedPoint=-1,pointerStart=null,lastPinch=null,fitScale=1,viewW=0,viewH=0;
 function load(file){if(!file)return;const u=URL.createObjectURL(file);const im=new Image();im.onload=()=>{img=im;pts=[];zoom=1;pan={x:0,y:0};$("work").classList.remove("hidden");$("results").classList.add("hidden");resize();$("detect").disabled=false;$("cameraCheck").textContent="Fotoğraf yüklendi. Önce dört köşe ve üst orta referans noktasını manuel işaretleyin; ardından otomatik iris tespitini çalıştırın."};im.src=u;}
 $("camera").onchange=e=>load(e.target.files[0]);$("gallery").onchange=e=>load(e.target.files[0]);
 
@@ -50,7 +50,7 @@ async function detectPupils(){
 $("detect").onclick=detectPupils;
 
 function resize(){if(!img)return;const w=canvas.clientWidth||800;fitScale=w/img.width;viewW=w;viewH=img.height*fitScale;const dpr=window.devicePixelRatio||1;canvas.width=w*dpr;canvas.height=viewH*dpr;canvas.style.height=viewH+"px";ctx.setTransform(dpr,0,0,dpr,0,0);draw();}
-function draw(){if(!img)return;ctx.clearRect(0,0,viewW,viewH);ctx.save();ctx.translate(viewW/2+pan.x,viewH/2+pan.y);ctx.scale(zoom,zoom);ctx.translate(-viewW/2,-viewH/2);ctx.drawImage(img,0,0,viewW,viewH);const refRadius=pts.length>5?Math.hypot(pts[5].x-pts[4].x,pts[5].y-pts[4].y)*fitScale:3.2;pts.forEach((p,i)=>{let x=p.x*fitScale,y=p.y*fitScale;let r=refRadius;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle="rgba(60,220,200,.13)";ctx.fill();ctx.lineWidth=0.9;ctx.strokeStyle=i===4?"#48e3ce":"#ffcb65";ctx.stroke();ctx.beginPath();ctx.moveTo(x-2,y);ctx.lineTo(x+2,y);ctx.moveTo(x,y-2);ctx.lineTo(x,y+2);ctx.stroke();ctx.fillStyle="#fff";ctx.font="10px system-ui";ctx.fillText(String(i+1),x+6,y-5);});ctx.restore();update();}
+function draw(){if(!img)return;ctx.clearRect(0,0,viewW,viewH);ctx.save();ctx.translate(viewW/2+pan.x,viewH/2+pan.y);ctx.scale(zoom,zoom);ctx.translate(-viewW/2,-viewH/2);ctx.drawImage(img,0,0,viewW,viewH);const refRadius=pts.length>5?Math.hypot(pts[5].x-pts[4].x,pts[5].y-pts[4].y)*fitScale:3.2;pts.forEach((p,i)=>{let x=p.x*fitScale,y=p.y*fitScale;let r=refRadius;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle="rgba(60,220,200,.13)";ctx.fill();ctx.lineWidth=0.9;ctx.strokeStyle=i===4?"#48e3ce":"#ffcb65";ctx.stroke();if(i===selectedPoint){ctx.beginPath();ctx.arc(x,y,r+7,0,Math.PI*2);ctx.lineWidth=2.5;ctx.strokeStyle="#ffffff";ctx.stroke();}ctx.beginPath();ctx.moveTo(x-2,y);ctx.lineTo(x+2,y);ctx.moveTo(x,y-2);ctx.lineTo(x,y+2);ctx.stroke();ctx.fillStyle="#fff";ctx.font="10px system-ui";ctx.fillText(String(i+1),x+6,y-5);});ctx.restore();update();}
 function screenToImage(e){const r=canvas.getBoundingClientRect();let x=e.clientX-r.left,y=e.clientY-r.top;x=(x-viewW/2-pan.x)/zoom+viewW/2;y=(y-viewH/2-pan.y)/zoom+viewH/2;return{x:x/fitScale,y:y/fitScale};}
 function update(){$("step").textContent=`Adım ${pts.length+1} / 10`; $("instruction").textContent=pts.length<10?names[pts.length]:"Tüm noktalar işaretlendi. Hesaplayabilirsiniz."; $("calculate").disabled=pts.length!==10;$("undo").disabled=!pts.length;$("zoomlabel").textContent=`Yakınlaştırma ${Math.round(zoom*100)}%`;}
 let activePointers=new Map(), pinchStart=null, movedPointer=false, pressTimer=null, longPressed=false, startPoint=null, panStart=null;
@@ -109,9 +109,30 @@ canvas.addEventListener("pointerup",finishPointer);
 canvas.addEventListener("pointercancel",e=>{clearTimeout(pressTimer);pressTimer=null;activePointers.delete(e.pointerId);pinchStart=null;drag=-1;pointerStart=null;panStart=null;});
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 $("plus").onclick=()=>{zoom=Math.min(zoom*1.25,8);draw();};$("minus").onclick=()=>{zoom=Math.max(zoom/1.25,1);if(zoom===1)pan={x:0,y:0};draw();};$("fit").onclick=()=>{zoom=1;pan={x:0,y:0};draw();};
-$("undo").onclick=()=>{pts.pop();$("results").classList.add("hidden");draw();};$("reset").onclick=()=>{pts=[];zoom=1;pan={x:0,y:0};$("results").classList.add("hidden");draw();};
+$("undo").onclick=()=>{pts.pop();selectedPoint=-1;$("selectedLabel").textContent="Bir noktayı seçin";$("results").classList.add("hidden");draw();};$("reset").onclick=()=>{pts=[];selectedPoint=-1;$("selectedLabel").textContent="Bir noktayı seçin";zoom=1;pan={x:0,y:0};$("results").classList.add("hidden");draw();};
 function homography(src,dst){let a=Array.from({length:8},()=>Array(9).fill(0));for(let i=0;i<4;i++){let{x,y}=src[i],{x:u,y:v}=dst[i],r=2*i;a[r][0]=x;a[r][1]=y;a[r][2]=1;a[r][6]=-u*x;a[r][7]=-u*y;a[r][8]=u;a[r+1][3]=x;a[r+1][4]=y;a[r+1][5]=1;a[r+1][6]=-v*x;a[r+1][7]=-v*y;a[r+1][8]=v;}for(let c=0;c<8;c++){let p=c;for(let r=c+1;r<8;r++)if(Math.abs(a[r][c])>Math.abs(a[p][c]))p=r;if(Math.abs(a[p][c])<1e-10)throw Error("Referans noktaları uygun değil; dört merkezi yeniden işaretleyin.");[a[c],a[p]]=[a[p],a[c]];let d=a[c][c];for(let j=c;j<9;j++)a[c][j]/=d;for(let r=0;r<8;r++)if(r!==c){let f=a[r][c];for(let j=c;j<9;j++)a[r][j]-=f*a[c][j];}}return [...a.map((r,i)=>r[8]),1];}
 function project(h,p){let d=h[6]*p.x+h[7]*p.y+1;if(Math.abs(d)<1e-10)throw Error("Perspektif dönüşümü geçersiz.");return{x:(h[0]*p.x+h[1]*p.y+h[2])/d,y:(h[3]*p.x+h[4]*p.y+h[5])/d};}
+function unproject(h,p){
+ const a=h[0],b=h[1],c=h[2],d=h[3],e=h[4],f=h[5],g=h[6],k=h[7],i=1;
+ const A=e*i-f*k,B=c*k-b*i,C=b*f-c*e,D=f*g-d*i,E=a*i-c*g,F=c*d-a*f,G=d*k-e*g,H=b*g-a*k,I=a*e-b*d;
+ const det=a*A+b*D+c*G;
+ if(Math.abs(det)<1e-12)throw Error("İnce ayar dönüşümü hesaplanamadı.");
+ return{x:(A*p.x+B*p.y+C)/(det),y:(D*p.x+E*p.y+F)/(det)};
+}
+const nudgeStep=$("nudgeStep");
+document.querySelectorAll("[data-nudge]").forEach(btn=>btn.addEventListener("click",()=>{
+ if(selectedPoint<0||!pts[selectedPoint]){alert("Önce fotoğraftaki düzeltmek istediğiniz noktaya dokunun.");return;}
+ if(pts.length<4){alert("İnce ayar için önce dört köşe referansını işaretleyin.");return;}
+ try{
+  const dst=[{x:0,y:0},{x:170,y:0},{x:0,y:60},{x:170,y:60}],h=homography(pts.slice(0,4),dst);
+  const world=project(h,pts[selectedPoint]),delta=parseFloat(nudgeStep.value),[dx,dy]=btn.dataset.nudge.split(",").map(Number);
+  world.x+=dx*delta;world.y+=dy*delta;
+  const imagePoint=unproject(h,world);
+  pts[selectedPoint]={x:clamp(imagePoint.x,0,img.width),y:clamp(imagePoint.y,0,img.height)};
+  draw();
+ }catch(err){alert(err.message);}
+}));
+
 $("calculate").onclick=()=>{try{let dst=[{x:0,y:0},{x:170,y:0},{x:0,y:60},{x:170,y:60}],h=homography(pts.slice(0,4),dst),m=pts.map(p=>project(h,p));let vals=[["Sağ monoküler PD",Math.abs(m[5].x-m[6].x)],["Sol monoküler PD",Math.abs(m[7].x-m[5].x)],["Sağ montaj yüksekliği",Math.abs(m[8].y-m[6].y)],["Sol montaj yüksekliği",Math.abs(m[9].y-m[7].y)]];$("values").innerHTML=vals.map(([n,v])=>`<div class="metric"><b>${n}</b><strong>${v.toFixed(1)} mm</strong></div>`).join("");$("results").classList.remove("hidden");$("results").scrollIntoView({behavior:"smooth"});}catch(e){alert(e.message);}};
 $("edit").onclick=()=>$("results").classList.add("hidden");
 window.addEventListener("resize",resize);

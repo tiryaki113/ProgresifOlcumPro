@@ -5,3 +5,17 @@
 .live-camera{margin-top:14px;padding:12px;background:#071219;border:1px solid #36515d;border-radius:14px}
 .live-camera video{display:block;width:100%;max-height:65vh;object-fit:contain;background:#000;border-radius:10px}
 .camera-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+
+.precision-panel{margin:14px 0;padding:14px;border:1px solid #31505d;border-radius:14px;background:#102a35;color:#eaf4f7}
+.precision-head{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:10px}
+.precision-head span,.precision-panel small{font-size:12px;color:#a9c1ca}
+.precision-controls{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.precision-controls label{font-size:13px;display:grid;gap:6px}
+.precision-controls select{background:#193d4b;color:white;border:1px solid #52717c;border-radius:8px;padding:10px}
+.nudge-pad{display:grid;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(2,40px);gap:5px}
+.nudge-pad button{padding:4px;font-size:20px;touch-action:manipulation}
+.nudge-pad button:nth-child(1){grid-column:2;grid-row:1}
+.nudge-pad button:nth-child(2){grid-column:1;grid-row:2}
+.nudge-pad button:nth-child(3){grid-column:2;grid-row:2}
+.nudge-pad button:nth-child(4){grid-column:3;grid-row:2}
+.precision-panel small{display:block;margin-top:10px;line-height:1.45}
