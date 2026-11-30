@@ -4,7 +4,7 @@
 <main>
 <section class="panel">
 <h1>Fotoğraf seç veya çek</h1><p>Telefonu göz hizasında, tam karşıdan ve 1× ana kamerayla kullanın.</p>
-<div class="actions"><label class="btn primary">📷 Fotoğraf çek<input id="camera" type="file" accept="image/*" capture="environment"></label><label class="btn">🖼️ Galeriden seç<input id="gallery" type="file" accept="image/*"></label></div>
+<div class="actions"><button id="startCamera" class="btn primary">📷 Kamerayı aç</button><label class="btn">🖼️ Galeriden seç<input id="gallery" type="file" accept="image/*"></label><input id="camera" type="file" accept="image/*" capture="environment" hidden></div><div id="liveCamera" class="live-camera hidden"><video id="liveVideo" autoplay playsinline muted></video><div class="camera-actions"><button id="takePhoto" class="btn primary">Fotoğrafı çek</button><button id="closeCamera" class="btn">Kamerayı kapat</button></div><p id="liveStatus" class="camera-check">Arka kamera hazırlanıyor…</p></div>
 </section>
 <section id="work" class="panel hidden">
 <div class="row between"><div><h2>Ölçüm noktalarını işaretle</h2><small id="step">Adım 1 / 9</small></div><button id="reset" class="btn danger">Sıfırla</button></div>

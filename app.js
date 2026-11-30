@@ -116,3 +116,38 @@ $("calculate").onclick=()=>{try{let dst=[{x:0,y:0},{x:170,y:0},{x:0,y:60},{x:170
 $("edit").onclick=()=>$("results").classList.add("hidden");
 window.addEventListener("resize",resize);
 if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+
+
+// iPad Safari live-camera integration (rear camera preferred)
+let liveStream=null;
+const startCameraButton=$("startCamera"), liveCameraPanel=$("liveCamera"), liveVideo=$("liveVideo");
+function stopLiveCamera(){
+  if(liveStream){liveStream.getTracks().forEach(track=>track.stop());liveStream=null;}
+  if(liveVideo)liveVideo.srcObject=null;
+  if(liveCameraPanel)liveCameraPanel.classList.add("hidden");
+}
+startCameraButton.onclick=async()=>{
+  const status=$("liveStatus"); startCameraButton.disabled=true;
+  status.textContent="iPad arka kamerasına bağlanılıyor…"; liveCameraPanel.classList.remove("hidden");
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw Error("Bu tarayıcı canlı kamera erişimini desteklemiyor. Safari üzerinden HTTPS bağlantısını açın.");
+    stopLiveCamera(); liveCameraPanel.classList.remove("hidden");
+    liveStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}}});
+    liveVideo.srcObject=liveStream; await liveVideo.play();
+    const track=liveStream.getVideoTracks()[0];
+    status.textContent="Canlı görüntü hazır: "+(track.label||"Arka kamera")+". iPad'i yatay konumda sabitleyin ve yüzü kameraya tam karşı çevirin. Arka kamera tercihi tarayıcının sunduğu akışa bağlıdır.";
+    status.className="camera-check good";
+  }catch(err){
+    stopLiveCamera(); status.className="camera-check bad";
+    status.textContent=err.name==="NotAllowedError"?"Kamera izni verilmedi. iPad Ayarlar > Safari > Kamera bölümünden izin verin.":(err.message||"Kamera açılamadı.");
+    liveCameraPanel.classList.remove("hidden");
+  }finally{startCameraButton.disabled=false;}
+};
+$("closeCamera").onclick=stopLiveCamera;
+$("takePhoto").onclick=()=>{
+  if(!liveStream||!liveVideo.videoWidth){$("liveStatus").textContent="Önce kameranın görüntü vermesini bekleyin.";return;}
+  const shot=document.createElement("canvas"); shot.width=liveVideo.videoWidth; shot.height=liveVideo.videoHeight;
+  shot.getContext("2d").drawImage(liveVideo,0,0,shot.width,shot.height);
+  shot.toBlob(blob=>{if(!blob){$("liveStatus").textContent="Fotoğraf oluşturulamadı. Tekrar deneyin.";return;} stopLiveCamera(); load(new File([blob],"ipad-kamera-cekimi.jpg",{type:"image/jpeg"}));},"image/jpeg",0.94);
+};
+window.addEventListener("pagehide",stopLiveCamera);
