@@ -16,8 +16,7 @@ async function detectPupils(){
       visionFileset=await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
       faceTask=await vision.FaceLandmarker.createFromOptions(visionFileset,{
         baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",delegate:"CPU"},
-        runningMode:"IMAGE",numFaces:1,
-        outputFaceBlendshapes:false,outputFacialTransformationMatrixes:false
+        runningMode:"IMAGE",numFaces:1,outputFaceBlendshapes:false,outputFacialTransformationMatrixes:false
       });
     }
     const result=faceTask.detect(img);
@@ -26,87 +25,68 @@ async function detectPupils(){
     if(lm.length<478)throw Error("İris noktaları algılanamadı. Gözlük camındaki yansıma veya bulanıklık engel olmuş olabilir.");
     const center=ids=>({x:ids.reduce((a,i)=>a+lm[i].x,0)/ids.length*img.width,y:ids.reduce((a,i)=>a+lm[i].y,0)/ids.length*img.height});
     const right=center([468,469,470,471,472]),left=center([473,474,475,476,477]);
-    // Image-left iris is the patient's right eye.
     if(pts.length<5)throw Error("Önce dört köşe referansını ve üst orta merkez işaretini manuel işaretleyin.");
     pts[5]=right;pts[6]=left;
     const eyeMid={x:(lm[33].x+lm[263].x)/2,y:(lm[33].y+lm[263].y)/2};
-    const eyeDx=(lm[263].x-lm[33].x)*img.width;
-    const eyeDy=(lm[263].y-lm[33].y)*img.height;
-    const roll=Math.abs(Math.atan2(eyeDy,eyeDx)*180/Math.PI);
-    const eyeSpan=Math.max(1,Math.abs(eyeDx));
+    const eyeDx=(lm[263].x-lm[33].x)*img.width,eyeDy=(lm[263].y-lm[33].y)*img.height;
+    const roll=Math.abs(Math.atan2(eyeDy,eyeDx)*180/Math.PI),eyeSpan=Math.max(1,Math.abs(eyeDx));
     const yawOffset=Math.abs((lm[1].x-eyeMid.x)*img.width)/eyeSpan;
     let messages=[];
     if(roll>4)messages.push(`Baş eğikliği yaklaşık ${roll.toFixed(1)}°: başı düz tutarak yeniden çekin.`);
     if(yawOffset>0.09)messages.push("Yüz tam karşıya dönük görünmüyor; kişiyi kameraya tam karşı çevirin.");
     if(roll<=4&&yawOffset<=0.09)messages.push("Yüzün yatay hizası ve karşıya bakışı uygun görünüyor.");
     messages.push("Bu yalnızca 2B yüz hizası ön kontrolüdür; kamera yüksekliği/derinlik kaynaklı paralaksı ölçmez.");
-    status.className="camera-check "+(roll>4||yawOffset>0.09?"warn":"good");
-    status.textContent=messages.join(" ");
+    status.className="camera-check "+(roll>4||yawOffset>0.09?"warn":"good");status.textContent=messages.join(" ");
     draw();update();
-  }catch(e){
-    status.className="camera-check bad";status.textContent=e.message||"Otomatik göz tespiti başarısız.";
-  }finally{button.disabled=false;button.textContent="✨ Göz bebeklerini otomatik bul";}
+  }catch(e){status.className="camera-check bad";status.textContent=e.message||"Otomatik göz tespiti başarısız.";}
+  finally{button.disabled=false;button.textContent="✨ Göz bebeklerini otomatik bul";}
 }
 $("detect").onclick=detectPupils;
 
 function resize(){if(!img)return;const w=canvas.clientWidth||800;fitScale=w/img.width;viewW=w;viewH=img.height*fitScale;const dpr=window.devicePixelRatio||1;canvas.width=w*dpr;canvas.height=viewH*dpr;canvas.style.height=viewH+"px";ctx.setTransform(dpr,0,0,dpr,0,0);draw();}
-function draw(){if(!img)return;ctx.clearRect(0,0,viewW,viewH);ctx.save();ctx.translate(viewW/2+pan.x,viewH/2+pan.y);ctx.scale(zoom,zoom);ctx.translate(-viewW/2,-viewH/2);ctx.drawImage(img,0,0,viewW,viewH);pts.forEach((p,i)=>{let x=p.x*fitScale,y=p.y*fitScale;let r=3.2;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle="rgba(60,220,200,.13)";ctx.fill();ctx.lineWidth=0.9;ctx.strokeStyle=i===4?"#48e3ce":"#ffcb65";ctx.stroke();ctx.beginPath();ctx.moveTo(x-2,y);ctx.lineTo(x+2,y);ctx.moveTo(x,y-2);ctx.lineTo(x,y+2);ctx.stroke();ctx.fillStyle="#fff";ctx.font="10px system-ui";ctx.fillText(String(i+1),x+6,y-5);});ctx.restore();update();}
+function draw(){if(!img)return;ctx.clearRect(0,0,viewW,viewH);ctx.save();ctx.translate(viewW/2+pan.x,viewH/2+pan.y);ctx.scale(zoom,zoom);ctx.translate(-viewW/2,-viewH/2);ctx.drawImage(img,0,0,viewW,viewH);pts.forEach((p,i)=>{let x=p.x*fitScale,y=p.y*fitScale,r=3.2;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle="rgba(60,220,200,.13)";ctx.fill();ctx.lineWidth=.9;ctx.strokeStyle=i===4?"#48e3ce":"#ffcb65";ctx.stroke();ctx.beginPath();ctx.moveTo(x-2,y);ctx.lineTo(x+2,y);ctx.moveTo(x,y-2);ctx.lineTo(x,y+2);ctx.stroke();ctx.fillStyle="#fff";ctx.font="10px system-ui";ctx.fillText(String(i+1),x+6,y-5);});ctx.restore();update();}
 function screenToImage(e){const r=canvas.getBoundingClientRect();let x=e.clientX-r.left,y=e.clientY-r.top;x=(x-viewW/2-pan.x)/zoom+viewW/2;y=(y-viewH/2-pan.y)/zoom+viewH/2;return{x:x/fitScale,y:y/fitScale};}
-function update(){$("step").textContent=`Adım ${pts.length+1} / 9`; $("instruction").textContent=pts.length<9?names[pts.length]:"Tüm noktalar işaretlendi. Hesaplayabilirsiniz."; $("calculate").disabled=pts.length!==9;$("undo").disabled=!pts.length;$("zoomlabel").textContent=`Yakınlaştırma ${Math.round(zoom*100)}%`;}
-let activePointers=new Map(), pinchStart=null, movedPointer=false, pressTimer=null, longPressed=false, startPoint=null, panStart=null;
+function update(){$("step").textContent=`Adım ${pts.length+1} / 9`;$("instruction").textContent=pts.length<9?names[pts.length]:"Tüm noktalar işaretlendi. Hesaplayabilirsiniz.";$("calculate").disabled=pts.length!==9;$("undo").disabled=!pts.length;$("zoomlabel").textContent=`Yakınlaştırma ${Math.round(zoom*100)}%`;}
+let activePointers=new Map(),pinchStart=null,movedPointer=false,pressTimer=null,longPressAdded=false,startPoint=null,panStart=null;
 canvas.addEventListener("pointerdown",e=>{
  if(!img)return;
- canvas.setPointerCapture(e.pointerId);
- activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
- if(activePointers.size===2){
-   clearTimeout(pressTimer);pressTimer=null;
-   const a=[...activePointers.values()];
-   pinchStart={dist:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),zoom,pan:{...pan}};
-   drag=-1;pointerStart=null;panStart=null;return;
- }
+ canvas.setPointerCapture(e.pointerId);activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(activePointers.size===2){clearTimeout(pressTimer);pressTimer=null;const a=[...activePointers.values()];pinchStart={dist:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),zoom,pan:{...pan}};drag=-1;pointerStart=null;panStart=null;return;}
  if(activePointers.size>2)return;
- pointerStart={x:e.clientX,y:e.clientY,t:Date.now()};movedPointer=false;longPressed=false;
+ pointerStart={x:e.clientX,y:e.clientY,t:Date.now()};movedPointer=false;longPressAdded=false;
  const p=screenToImage(e);startPoint=p;
  const near=pts.map((q,i)=>({i,d:Math.hypot(q.x-p.x,q.y-p.y)})).filter(q=>q.d*fitScale*zoom<16).sort((a,b)=>a.d-b.d)[0];
  drag=near?near.i:-1;
- if(drag>=0){
-   // Existing point: hold and drag to reposition it.
-   pressTimer=setTimeout(()=>{longPressed=true;pressTimer=null;},350);
- }else{
-   // Empty image: long press adds a marker; short drag pans the photo.
+ if(drag>=0){pressTimer=setTimeout(()=>{pressTimer=null;},350);}
+ else{
    panStart={x:e.clientX,y:e.clientY,base:{...pan}};
-   // A simple tap adds a point on release; moving the finger pans the photo.
+   pressTimer=setTimeout(()=>{
+     pressTimer=null;
+     if(!movedPointer&&startPoint&&pts.length<9){
+       pts.push({x:clamp(startPoint.x,0,img.width),y:clamp(startPoint.y,0,img.height)});
+       longPressAdded=true;draw();
+     }
+   },1000);
  }
 });
 canvas.addEventListener("pointermove",e=>{
  if(!activePointers.has(e.pointerId))return;
  activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
- if(activePointers.size===2&&pinchStart){
-   const a=[...activePointers.values()];
-   const d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
-   zoom=clamp(pinchStart.zoom*d/Math.max(1,pinchStart.dist),1,8);
-   $("zoomlabel").textContent=`Yakınlaştırma ${Math.round(zoom*100)}%`;draw();return;
- }
+ if(activePointers.size===2&&pinchStart){const a=[...activePointers.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);zoom=clamp(pinchStart.zoom*d/Math.max(1,pinchStart.dist),1,8);$("zoomlabel").textContent=`Yakınlaştırma ${Math.round(zoom*100)}%`;draw();return;}
  if(!pointerStart)return;
  const dx=e.clientX-pointerStart.x,dy=e.clientY-pointerStart.y;
  if(Math.hypot(dx,dy)>8){movedPointer=true;clearTimeout(pressTimer);pressTimer=null;}
- if(drag>=0&&movedPointer){
-   let p=screenToImage(e);pts[drag]={x:clamp(p.x,0,img.width),y:clamp(p.y,0,img.height)};draw();
- }else if(drag<0&&panStart&&movedPointer){
-   pan={x:panStart.base.x+dx,y:panStart.base.y+dy};draw();
- }
+ if(drag>=0&&movedPointer){let p=screenToImage(e);pts[drag]={x:clamp(p.x,0,img.width),y:clamp(p.y,0,img.height)};draw();}
+ else if(drag<0&&panStart&&movedPointer){pan={x:panStart.base.x+dx,y:panStart.base.y+dy};draw();}
 });
 function finishPointer(e){
- clearTimeout(pressTimer);pressTimer=null;
- activePointers.delete(e.pointerId);
+ clearTimeout(pressTimer);pressTimer=null;activePointers.delete(e.pointerId);
  if(pinchStart){if(activePointers.size<2)pinchStart=null;pointerStart=null;drag=-1;panStart=null;return;}
- if(drag<0&&!movedPointer&&startPoint&&pts.length<9){
-   pts.push({x:clamp(startPoint.x,0,img.width),y:clamp(startPoint.y,0,img.height)});
- }
- pointerStart=null;drag=-1;panStart=null;movedPointer=false;longPressed=false;startPoint=null;draw();
+ // Empty-area taps do not create points: a full 1-second hold is required.
+ pointerStart=null;drag=-1;panStart=null;movedPointer=false;longPressAdded=false;startPoint=null;draw();
 }
 canvas.addEventListener("pointerup",finishPointer);
-canvas.addEventListener("pointercancel",e=>{clearTimeout(pressTimer);pressTimer=null;activePointers.delete(e.pointerId);pinchStart=null;drag=-1;pointerStart=null;panStart=null;});
+canvas.addEventListener("pointercancel",e=>{clearTimeout(pressTimer);pressTimer=null;activePointers.delete(e.pointerId);pinchStart=null;drag=-1;pointerStart=null;panStart=null;startPoint=null;});
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 $("plus").onclick=()=>{zoom=Math.min(zoom*1.25,8);draw();};$("minus").onclick=()=>{zoom=Math.max(zoom/1.25,1);if(zoom===1)pan={x:0,y:0};draw();};$("fit").onclick=()=>{zoom=1;pan={x:0,y:0};draw();};
 $("undo").onclick=()=>{pts.pop();$("results").classList.add("hidden");draw();};$("reset").onclick=()=>{pts=[];zoom=1;pan={x:0,y:0};$("results").classList.add("hidden");draw();};
@@ -117,37 +97,25 @@ $("edit").onclick=()=>$("results").classList.add("hidden");
 window.addEventListener("resize",resize);
 if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 
-
 // iPad Safari live-camera integration (rear camera preferred)
 let liveStream=null;
-const startCameraButton=$("startCamera"), liveCameraPanel=$("liveCamera"), liveVideo=$("liveVideo");
-function stopLiveCamera(){
-  if(liveStream){liveStream.getTracks().forEach(track=>track.stop());liveStream=null;}
-  if(liveVideo)liveVideo.srcObject=null;
-  if(liveCameraPanel)liveCameraPanel.classList.add("hidden");
-}
+const startCameraButton=$("startCamera"),liveCameraPanel=$("liveCamera"),liveVideo=$("liveVideo");
+function stopLiveCamera(){if(liveStream){liveStream.getTracks().forEach(track=>track.stop());liveStream=null;}if(liveVideo)liveVideo.srcObject=null;if(liveCameraPanel)liveCameraPanel.classList.add("hidden");}
 startCameraButton.onclick=async()=>{
-  const status=$("liveStatus"); startCameraButton.disabled=true;
-  status.textContent="iPad arka kamerasına bağlanılıyor…"; liveCameraPanel.classList.remove("hidden");
-  try{
-    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw Error("Bu tarayıcı canlı kamera erişimini desteklemiyor. Safari üzerinden HTTPS bağlantısını açın.");
-    stopLiveCamera(); liveCameraPanel.classList.remove("hidden");
-    liveStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}}});
-    liveVideo.srcObject=liveStream; await liveVideo.play();
-    const track=liveStream.getVideoTracks()[0];
-    status.textContent="Canlı görüntü hazır: "+(track.label||"Arka kamera")+". iPad'i yatay konumda sabitleyin ve yüzü kameraya tam karşı çevirin. Arka kamera tercihi tarayıcının sunduğu akışa bağlıdır.";
-    status.className="camera-check good";
-  }catch(err){
-    stopLiveCamera(); status.className="camera-check bad";
-    status.textContent=err.name==="NotAllowedError"?"Kamera izni verilmedi. iPad Ayarlar > Safari > Kamera bölümünden izin verin.":(err.message||"Kamera açılamadı.");
-    liveCameraPanel.classList.remove("hidden");
-  }finally{startCameraButton.disabled=false;}
+ const status=$("liveStatus");startCameraButton.disabled=true;status.textContent="iPad arka kamerasına bağlanılıyor…";liveCameraPanel.classList.remove("hidden");
+ try{
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw Error("Bu tarayıcı canlı kamera erişimini desteklemiyor. Safari üzerinden HTTPS bağlantısını açın.");
+  stopLiveCamera();liveCameraPanel.classList.remove("hidden");
+  liveStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}}});
+  liveVideo.srcObject=liveStream;await liveVideo.play();const track=liveStream.getVideoTracks()[0];
+  status.textContent="Canlı görüntü hazır: "+(track.label||"Arka kamera")+". iPad'i yatay konumda sabitleyin ve yüzü kameraya tam karşı çevirin. Arka kamera tercihi tarayıcının sunduğu akışa bağlıdır.";status.className="camera-check good";
+ }catch(err){stopLiveCamera();status.className="camera-check bad";status.textContent=err.name==="NotAllowedError"?"Kamera izni verilmedi. iPad Ayarlar > Safari > Kamera bölümünden izin verin.":(err.message||"Kamera açılamadı.");liveCameraPanel.classList.remove("hidden");}
+ finally{startCameraButton.disabled=false;}
 };
 $("closeCamera").onclick=stopLiveCamera;
 $("takePhoto").onclick=()=>{
-  if(!liveStream||!liveVideo.videoWidth){$("liveStatus").textContent="Önce kameranın görüntü vermesini bekleyin.";return;}
-  const shot=document.createElement("canvas"); shot.width=liveVideo.videoWidth; shot.height=liveVideo.videoHeight;
-  shot.getContext("2d").drawImage(liveVideo,0,0,shot.width,shot.height);
-  shot.toBlob(blob=>{if(!blob){$("liveStatus").textContent="Fotoğraf oluşturulamadı. Tekrar deneyin.";return;} stopLiveCamera(); load(new File([blob],"ipad-kamera-cekimi.jpg",{type:"image/jpeg"}));},"image/jpeg",0.94);
+ if(!liveStream||!liveVideo.videoWidth){$("liveStatus").textContent="Önce kameranın görüntü vermesini bekleyin.";return;}
+ const shot=document.createElement("canvas");shot.width=liveVideo.videoWidth;shot.height=liveVideo.videoHeight;shot.getContext("2d").drawImage(liveVideo,0,0,shot.width,shot.height);
+ shot.toBlob(blob=>{if(!blob){$("liveStatus").textContent="Fotoğraf oluşturulamadı. Tekrar deneyin.";return;}stopLiveCamera();load(new File([blob],"ipad-kamera-cekimi.jpg",{type:"image/jpeg"}));},"image/jpeg",0.94);
 };
 window.addEventListener("pagehide",stopLiveCamera);
